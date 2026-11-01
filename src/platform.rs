@@ -2,39 +2,66 @@
 
 use fyrox_ui::UserInterface;
 use fyrox_ui::core::algebra::Vector2;
-use fyrox_ui::message::{ButtonState, KeyCode, KeyboardModifiers, MouseButton, OsEvent};
+use fyrox_ui::message::{ButtonState, CursorIcon, KeyCode, KeyboardModifiers, MouseButton, OsEvent};
 
 use sdl3::{
     event::Event,
     keyboard::{Mod, Scancode},
-    mouse::MouseButton as SdlMouseButton,
+    mouse::{Cursor, MouseButton as SdlMouseButton, MouseWheelDirection, SystemCursor},
     video::Window,
 };
 
 /// SDL3 backend platform state for Fyrox UI.
-pub struct Platform;
-
-impl Default for Platform {
-    fn default() -> Self {
-        Self::new()
-    }
+#[derive(Default)]
+pub struct Platform {
+    /// Currently applied cursor. SDL requires the cursor to stay alive while it is set.
+    cursor: Option<(SystemCursor, Cursor)>,
 }
 
 impl Platform {
     /// Create a new platform adapter.
     pub fn new() -> Self {
-        Self
+        Self::default()
+    }
+
+    /// Enable SDL text input events for `window`, required for typing into text boxes.
+    pub fn start_text_input(&self, window: &Window) {
+        window.subsystem().text_input().start(window);
+    }
+
+    /// Apply the cursor icon requested by the UI (e.g. text beam over a text box).
+    ///
+    /// Call this once per frame, after [`UserInterface::update`].
+    pub fn update_cursor(&mut self, ui: &UserInterface) {
+        let wanted = map_cursor(ui.cursor());
+        if self.cursor.as_ref().is_some_and(|(current, _)| *current == wanted) {
+            return;
+        }
+        if let Ok(cursor) = Cursor::from_system(wanted) {
+            cursor.set();
+            self.cursor = Some((wanted, cursor));
+        }
     }
 
     /// Handle a single SDL3 event and forward it to Fyrox UI as an `OsEvent`.
+    ///
+    /// Returns `true` if the event was forwarded to the UI.
     pub fn handle_event(&mut self, ui: &mut UserInterface, event: &Event) -> bool {
         match *event {
-            Event::MouseWheel { x, y, .. } => {
-                ui.process_os_event(&OsEvent::MouseWheel(x, y));
+            Event::MouseWheel { x, y, direction, .. } => {
+                let sign = if direction == MouseWheelDirection::Flipped {
+                    -1.0
+                } else {
+                    1.0
+                };
+                ui.process_os_event(&OsEvent::MouseWheel(x * sign, y * sign));
                 true
             }
 
-            Event::MouseButtonDown { mouse_btn, .. } => {
+            Event::MouseButtonDown { mouse_btn, x, y, .. } => {
+                ui.process_os_event(&OsEvent::CursorMoved {
+                    position: Vector2::new(x, y),
+                });
                 if let Some(btn) = map_mouse_button(mouse_btn) {
                     ui.process_os_event(&OsEvent::MouseInput {
                         button: btn,
@@ -44,7 +71,10 @@ impl Platform {
                 true
             }
 
-            Event::MouseButtonUp { mouse_btn, .. } => {
+            Event::MouseButtonUp { mouse_btn, x, y, .. } => {
+                ui.process_os_event(&OsEvent::CursorMoved {
+                    position: Vector2::new(x, y),
+                });
                 if let Some(btn) = map_mouse_button(mouse_btn) {
                     ui.process_os_event(&OsEvent::MouseInput {
                         button: btn,
@@ -218,6 +248,26 @@ fn map_scancode(sc: Scancode) -> Option<KeyCode> {
         Scancode::F10 => K::F10,
         Scancode::F11 => K::F11,
         Scancode::F12 => K::F12,
+        Scancode::F13 => K::F13,
+        Scancode::F14 => K::F14,
+        Scancode::F15 => K::F15,
+        Scancode::F16 => K::F16,
+        Scancode::F17 => K::F17,
+        Scancode::F18 => K::F18,
+        Scancode::F19 => K::F19,
+        Scancode::F20 => K::F20,
+        Scancode::F21 => K::F21,
+        Scancode::F22 => K::F22,
+        Scancode::F23 => K::F23,
+        Scancode::F24 => K::F24,
+        // Locks / system
+        Scancode::CapsLock => K::CapsLock,
+        Scancode::ScrollLock => K::ScrollLock,
+        Scancode::NumLockClear => K::NumLock,
+        Scancode::PrintScreen => K::PrintScreen,
+        Scancode::Pause => K::Pause,
+        Scancode::Application => K::ContextMenu,
+        Scancode::NonUsBackslash => K::IntlBackslash,
         // Modifiers
         Scancode::LShift => K::ShiftLeft,
         Scancode::RShift => K::ShiftRight,
@@ -244,7 +294,26 @@ fn map_scancode(sc: Scancode) -> Option<KeyCode> {
         Scancode::KpDivide => K::NumpadDivide,
         Scancode::KpEnter => K::NumpadEnter,
         Scancode::KpPeriod => K::NumpadDecimal,
+        Scancode::KpEquals => K::NumpadEqual,
         // Fallback
         _ => return None,
     })
+}
+
+fn map_cursor(icon: CursorIcon) -> SystemCursor {
+    use CursorIcon as C;
+    match icon {
+        C::Text | C::VerticalText => SystemCursor::IBeam,
+        C::Pointer | C::Grab | C::Grabbing | C::Alias | C::Copy => SystemCursor::Hand,
+        C::Wait => SystemCursor::Wait,
+        C::Progress => SystemCursor::WaitArrow,
+        C::Crosshair | C::Cell => SystemCursor::Crosshair,
+        C::Move | C::AllScroll => SystemCursor::SizeAll,
+        C::NoDrop | C::NotAllowed => SystemCursor::No,
+        C::EResize | C::WResize | C::EwResize | C::ColResize => SystemCursor::SizeWE,
+        C::NResize | C::SResize | C::NsResize | C::RowResize => SystemCursor::SizeNS,
+        C::NeResize | C::SwResize | C::NeswResize => SystemCursor::SizeNESW,
+        C::NwResize | C::SeResize | C::NwseResize => SystemCursor::SizeNWSE,
+        _ => SystemCursor::Arrow,
+    }
 }

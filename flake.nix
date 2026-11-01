@@ -1,20 +1,5 @@
 {
-  nixConfig = {
-    extra-substituters = [
-      "https://cache.nixos.org"
-      "https://nix-community.cachix.org"
-      "https://cache.garnix.io"
-      "https://numtide.cachix.org"
-      "https://devenv.cachix.org"
-    ];
-    extra-trusted-public-keys = [
-      "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
-      "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
-      "cache.garnix.io:CTFPyKSLcx5RMJKfLo5EEPUObbA78b0YQ2DTCJXqr9g="
-      "numtide.cachix.org-1:2ps1kLBUWjxIneOy1Ik6cQjb41X0iXVXeHigGmycPPE="
-      "devenv.cachix.org-1:w1cLUi8dv3hnoSPGAuibQv+f9TZLr6cv/Hm9XgU50cw="
-    ];
-  };
+
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
@@ -63,14 +48,15 @@
             # sdl3
             sdl3
             
-            # shaderc
-            cmake stdenv.cc.cc
+            # shaderc (link the prebuilt library instead of building it from source)
+            shaderc
 
             # tools
             mdbook just typos taplo
             llvmPackages_21.clang-tools # clang-format
           ];
-          LD_LIBRARY_PATH = "${lib.makeLibraryPath [ sdl3 stdenv.cc.cc ]}";
+          LD_LIBRARY_PATH = "${lib.makeLibraryPath [ sdl3 shaderc stdenv.cc.cc ]}";
+          SHADERC_LIB_DIR = "${lib.getLib shaderc}/lib";
           RUST_SRC_PATH = rustPlatform.rustLibSrc;
           RUSTFLAGS = "-Awarnings";
         };

@@ -11,8 +11,9 @@ categories = ["gui", "rendering", "graphics"]
 readme = "README.md"
 
 [dependencies]
-fyrox-ui = "0.36.2"
-sdl3 = "0.14.40"
+fyrox-ui = "1.0.1"
+sdl3 = "0.20.0"
+bytemuck = "1"
 
 [build-dependencies]
 shaderc = "0.9.1"

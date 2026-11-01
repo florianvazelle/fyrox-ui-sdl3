@@ -6,6 +6,7 @@ use crate::platform::Platform;
 use crate::renderer::UiRenderer;
 use fyrox_ui::UiUpdateSwitches;
 use fyrox_ui::{UserInterface, core::algebra::Vector2, message::UiMessage};
+use sdl3::event::{Event, WindowEvent};
 use sdl3::gpu::*;
 
 pub struct FyroxUiSdl {
@@ -15,30 +16,63 @@ pub struct FyroxUiSdl {
 
     pub width: f32,
     pub height: f32,
+
+    window_id: u32,
+    elapsed_time: f32,
 }
 
 impl FyroxUiSdl {
-    pub fn new(device: &sdl3::gpu::Device, window: &sdl3::video::Window) -> Self {
-        let ui = UserInterface::new(Vector2::new(window.size().0 as f32, window.size().1 as f32));
+    /// Creates the UI, its renderer (targeting `window`'s swapchain format) and enables text input.
+    pub fn new(device: &Device, window: &sdl3::video::Window) -> Result<Self, sdl3::Error> {
+        let (width, height) = window.size();
+        let ui = UserInterface::new(Vector2::new(width as f32, height as f32));
 
-        let renderer = UiRenderer::new(device, window);
+        let renderer = UiRenderer::new(device, window)?;
         let platform = Platform::new();
+        platform.start_text_input(window);
 
-        Self {
+        Ok(Self {
             ui,
             renderer,
             platform,
-            width: window.size().0 as f32,
-            height: window.size().1 as f32,
-        }
+            width: width as f32,
+            height: height as f32,
+            window_id: window.id(),
+            elapsed_time: 0.0,
+        })
     }
 
-    pub fn handle_event<T>(&mut self, event: &sdl3::event::Event, mut event_callback: T)
+    /// Forwards an SDL event to the UI, then dispatches the resulting UI messages to `event_callback`.
+    ///
+    /// Events belonging to other windows are ignored. Window resizes are handled automatically.
+    pub fn handle_event<T>(&mut self, event: &Event, event_callback: T)
     where
         T: FnMut(UiMessage),
     {
-        self.platform.handle_event(&mut self.ui, event);
+        if event.get_window_id().is_some_and(|id| id != self.window_id) {
+            return;
+        }
 
+        if let Event::Window {
+            win_event: WindowEvent::Resized(width, height),
+            ..
+        } = *event
+        {
+            self.resize(width as f32, height as f32);
+        }
+
+        self.platform.handle_event(&mut self.ui, event);
+        self.poll_messages(event_callback);
+    }
+
+    /// Dispatches pending UI messages to the widgets, then hands each one to `event_callback`.
+    ///
+    /// [`handle_event`](Self::handle_event) does this automatically; call it after
+    /// [`update`](Self::update) to also process messages produced during the update.
+    pub fn poll_messages<T>(&mut self, mut event_callback: T)
+    where
+        T: FnMut(UiMessage),
+    {
         while let Some(message) = self.ui.poll_message() {
             event_callback(message);
         }
@@ -51,13 +85,16 @@ impl FyroxUiSdl {
         self.ui.set_screen_size(Vector2::new(width, height));
     }
 
-    /// Pump a frame of UI logic (animations, layout, message routing).
+    /// Pump a frame of UI logic (animations, layout, drawing) and update the mouse cursor.
     pub fn update(&mut self, dt: f32) {
+        self.elapsed_time += dt;
+        self.ui.set_time(self.elapsed_time);
         self.ui.update(
             Vector2::new(self.width, self.height),
             dt,
             &UiUpdateSwitches { node_overrides: None },
         );
+        self.platform.update_cursor(&self.ui);
     }
 
     /// Send a generic UI message (you usually route input events to this).
@@ -65,15 +102,17 @@ impl FyroxUiSdl {
         self.ui.send_message(message);
     }
 
+    /// Records the UI drawn by the last [`update`](Self::update) into `command_buffer`.
+    ///
+    /// See [`UiRenderer::render`] for requirements on the command buffer and targets.
     pub fn render(
         &mut self,
-        device: &sdl3::gpu::Device,
+        device: &Device,
         window: &sdl3::video::Window,
-        command_buffer: &mut CommandBuffer,
+        command_buffer: &CommandBuffer,
         color_targets: &[ColorTargetInfo],
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        let draw_ctx = self.ui.draw();
+    ) -> Result<(), sdl3::Error> {
         self.renderer
-            .render(device, window, command_buffer, color_targets, draw_ctx)
+            .render(device, window, command_buffer, color_targets, &self.ui.drawing_context)
     }
 }
