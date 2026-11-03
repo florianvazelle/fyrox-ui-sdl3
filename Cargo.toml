@@ -1,6 +1,6 @@
 [package]
 name = "fyrox-ui-sdl3"
-version = "0.1.0"
+version = "1.0.0"
 authors = ["florianvazelle"]
 edition = "2024"
 description = "Integration of FyroxUI with SDL3"
