@@ -12,7 +12,7 @@ readme = "README.md"
 
 [dependencies]
 fyrox-ui = "1.0.1"
-sdl3 = "0.20.0"
+sdl3 = "0.23.0"
 bytemuck = "1"
 
 [build-dependencies]
