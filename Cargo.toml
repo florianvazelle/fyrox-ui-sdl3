@@ -16,7 +16,7 @@ sdl3 = "0.20.0"
 bytemuck = "1"
 
 [build-dependencies]
-shaderc = "0.9.1"
+shaderc = "0.10.1"
 
 [dev-dependencies]
 
